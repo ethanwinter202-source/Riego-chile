@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Riego Oficial Chile</title>
+<style>
+body{font-family:'Segoe UI',sans-serif;margin:0;background:#eef4f2;color:#18302d}
+header{background:#0d6b62;color:#fff;padding:25px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.15)}
+h1{margin:0;font-size:1.8em}
+.container{max-width:750px;margin:25px auto;background:#fff;padding:25px;border-radius:12px;box-shadow:0 4px 15px rgba(0,0,0,0.08)}
+.field{margin-bottom:18px}
+label{display:block;font-weight:600;margin-bottom:8px;color:#2c4c47}
+select{width:100%;padding:12px;border:1px solid #b2cfca;border-radius:8px;font-size:1em;background:#fff}
+.result{background:#e1f2ee;border-left:5px solid #0d6b62;padding:18px;border-radius:8px;margin-top:20px;font-size:1.1em;line-height:1.6}
+.badge{display:inline-block;background:#0d6b62;color:#fff;padding:4px 10px;border-radius:4px;font-size:0.85em;margin-top:8px}
+.btn-verify{display:inline-block;margin-top:12px;padding:10px 16px;background:#0d6b62;color:#fff;text-decoration:none;border-radius:6px;font-size:0.95em;font-weight:600}
+.btn-verify:hover{background:#094a44}
+.instructivo{background:#fff3cd;border:1px solid #ffe8a1;padding:12px;border-radius:6px;font-size:0.88em;margin-top:10px;color:#856404}
+</style>
+</head>
+<body>
+<header>
+  <h1>Riego Oficial Chile</h1>
+  <small>Consulta Real y Cálculo de Demanda Hídrica</small>
+</header>
+<div class="container">
+  <div class="field">
+    <label>1. Selecciona la Región:</label>
+    <select id="region"><option value="">Cargando regiones...</option></select>
+  </div>
+  <div class="field">
+    <label>2. Estación Meteorológica (INIA):</label>
+    <select id="station" disabled><option value="">-- Selecciona primero una región --</option></select>
+  </div>
+  <div class="field">
+    <label>3. Cultivo / Frutal:</label>
+    <select id="cultivo">
+      <option value="palto">Palto (Kc: 0.65)</option>
+      <option value="citricos">Cítricos (Naranjo/Limonero - Kc: 0.70)</option>
+      <option value="nogal">Nogal (Kc: 0.50)</option>
+      <option value="hortalizas">Hortalizas (Kc: 0.85)</option>
+      <option value="pradera">Pradera / Pastos (Kc: 1.00)</option>
+    </select>
+  </div>
+  <div class="result" id="out">
+    👇 Selecciona una región y estación para calcular la demanda hídrica.
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+
+fetch('/api/regiones').then(r=>r.json()).then(regiones=>{
+  $('region').innerHTML='<option value="">-- Selecciona una región --</option>'+regiones.map(r=>`<option value="${r}">${r}</option>`).join('');
+});
+
+$('region').addEventListener('change',async ()=>{
+  const reg=$('region').value;
+  $('out').innerHTML = '👇 Selecciona una estación meteorológica.';
+  if(!reg){
+    $('station').disabled=true;
+    $('station').innerHTML='<option value="">-- Selecciona primero una región --</option>';
+    return;
+  }
+  $('station').disabled=true;
+  $('station').innerHTML='<option>Cargando estaciones de la región...</option>';
+  const res=await fetch('/api/estaciones?region='+encodeURIComponent(reg)).then(r=>r.json());
+  $('station').innerHTML='<option value="">-- Selecciona una estación --</option>'+res.stations.map(s=>`<option value="${s.name}">${s.name}</option>`).join('');
+  $('station').disabled=false;
+});
+
+async function calcular(){
+  const reg=$('region').value, st=$('station').value, cul=$('cultivo').value;
+  if(!st) return;
+  $('out').innerHTML='🔄 Consultando última medición del sensor INIA...';
+  const data=await fetch(`/api/eto?region=${encodeURIComponent(reg)}&station_id=${encodeURIComponent(st)}&cultivo=${encodeURIComponent(cul)}`).then(r=>r.json());
+  
+  $('out').innerHTML=`
+    📍 <strong>Estación:</strong> ${data.station}<br>
+    💧 <strong>ETo Base (INIA):</strong> ${data.eto} mm/día<br>
+    🌱 <strong>Necesidad Real del Cultivo (ETc):</strong> <span style="font-size:1.3em;color:#0d6b62;font-weight:bold">${data.etc} mm/día</span><br>
+    📅 <strong>Última Medición Registrada:</strong> ${data.date_cl}<br>
+    <span class="badge">Fuente: ${data.source}</span><br>
+    <a class="btn-verify" href="${data.url_riego}" target="_blank">🔍 Abrir Portal de Riego INIA</a>
+    <div class="instructivo">
+      📌 <strong>Cómo ver el dato exacto en la web del INIA:</strong><br>
+      1. Haz clic en el botón superior para entrar al portal.<br>
+      2. En el menú superior, selecciona la pestaña <strong>"Frutales y Cultivos"</strong>.<br>
+      3. Ve al apartado <strong>"Riego"</strong> para ver la tabla de ETo del último registro.
+    </div>
+  `;
+}
+
+$('station').addEventListener('change', calcular);
+$('cultivo').addEventListener('change', calcular);
+</script>
+</body>
+</html>
